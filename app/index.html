@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+    <script src="/public/widgets/sso-login.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Hello world</h1>
+      <sso-login
+        auth-base-url="https://casual-probably-dingo.ngrok-free.app"
+        app-key="project-a"
+        return-to="/landing"
+        providers="google,facebook,line"
+        title="Sign in"
+      >
+      </sso-login>
+    </main>
+  </body>
+</html>

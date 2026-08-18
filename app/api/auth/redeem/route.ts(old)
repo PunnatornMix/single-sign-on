@@ -1,0 +1,67 @@
+// app/api/auth/redeem/route.ts
+
+import { NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+
+const AUTH_CENTER = process.env.AUTH_BASE_URL!;
+const REDIRECT_URI =
+  process.env.NEXT_PUBLIC_AUTH_CALLBACK_URL ??
+  "http://localhost:3000/auth/callback";
+
+export async function POST(req: Request) {
+  const body = await req.json().catch(() => ({}));
+
+  const code = String(body?.code || "");
+  const clientId = String(body?.client_id || "");
+
+  if (!code || !clientId) {
+    return NextResponse.json(
+      { ok: false, message: "missing params" },
+      { status: 400 },
+    );
+  }
+
+  // เลือก secret ตาม client
+  let clientSecret = "";
+
+  if (clientId === "hilook") {
+    clientSecret = process.env.HILOOK_CLIENT_SECRET!;
+  } else if (clientId === "brother") {
+    clientSecret = process.env.BROTHER_CLIENT_SECRET!;
+  } else {
+    return NextResponse.json(
+      { ok: false, message: "unknown client" },
+      { status: 400 },
+    );
+  }
+
+  // เรียก Auth Center เพื่อแลก token
+  const r = await fetch(`${AUTH_CENTER}/oauth/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_id: clientId,
+      client_secret: clientSecret,
+      code,
+      redirect_uri: REDIRECT_URI,
+    }),
+    cache: "no-store",
+  });
+
+  const j = await r.json().catch(() => null);
+
+  if (!r.ok || !j?.ok) {
+    return NextResponse.json(
+      { ok: false, message: j?.message ?? "redeem failed" },
+      { status: 400 },
+    );
+  }
+
+  // ส่งกลับให้ callback page
+  return NextResponse.json({
+    ok: true,
+    access_token: j.access_token,
+    user: j.user,
+  });
+}

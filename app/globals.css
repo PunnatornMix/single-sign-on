@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --blue: #2897c2;
+  --blue-Hv: #2487ae;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+@font-face {
+  font-family: "DB Helvethaica";
+  src: url("https://mysalepage.com/hilook/fonts/DB Helvethaica X v3.2_0.ttf")
+    format("truetype");
+
+  /* src: url("../../../fonts/DBHelvethaicaX-74BdExtIt\ 700.ttf"); */
+  /*src: url("http://banner.alpha/hilook/fonts/DB Helvethaica X v3.2_0.ttf") format("truetype");*/
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  /* font-family: Arial, Helvetica, sans-serif; */
+  font-family: "DB Helvethaica", sans-serif;
+}
+
+.container {
+  @apply 2xl:max-w-[1000px] xl:max-w-[1140px] lg:max-w-[960px] max-w-[70%];
+}
+/* .container {
+  @apply 2xl:max-w-[1000px] xl:max-w-[1140px] lg:max-w-[960px] md:max-w-[720px] sm:max-w-[540px] ;
+} */
+
+h1 {
+  font-size: clamp(24px, 3vw, 48px);
+  font-weight: 400;
+  line-height: 2.5rem;
+
+  /* color: black; */
+}
+h2 {
+  font-size: clamp(24px, 4vw, 35px);
+  font-weight: 400;
+  line-height: 2.25rem;
+  /* color: black; */
+}
+h3 {
+  font-size: clamp(19px, 3vw, 24px);
+  font-weight: 500;
+  line-height: 2.25rem;
+  /* color: black; */
+}
+h4 {
+  font-size: clamp(15px, 3vw, 18px) !important;
+  font-weight: normal;
+  /* color: black; */
+}
+h5 {
+  font-size: clamp(13px, 3vw, 16px) !important;
+  font-weight: 400;
+  /* line-height: 2.25rem; */
+  /* line-height: 1.5rem; */
+
+  /* color: black; */
+}
+h6 {
+  font-size: clamp(11px, 3vw, 13px) !important;
+  font-weight: normal;
+  /* color: black; */
+}
+
+p {
+  font-size: clamp(14px, 1.5vw, 24px);
+}
+/* span {
+  font-size: clamp(20px, 3vw, 25.6px);
+} */

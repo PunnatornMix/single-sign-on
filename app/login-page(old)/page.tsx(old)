@@ -1,0 +1,291 @@
+// app/hilook/page.tsx
+"use client";
+import Swal from "sweetalert2";
+import { startLogin } from "@/lib/authCenter";
+
+import Image from "next/image";
+import React, { useEffect, useMemo, useState } from "react";
+
+type ApiResp<T = any> = { status: boolean; msg?: string; data?: T };
+
+// มือถือไทย: 10 หลัก เริ่ม 06/08/09
+const PHONE_MOBILE_TH = /^(0)(6|8|9)\d{8}$/;
+
+// เบอร์สำนักงาน/บ้านไทย: 9 หลัก (รวม 0 หน้า) เช่น 02xxxxxxx, 0[3-7]xxxxxxx
+const PHONE_OFFICE_TH = /^(0)(2|3|4|5|7)\d{7}$/;
+
+// อีเมลแบบ “ต้องมีจุดในโดเมน” อย่างน้อย 1 จุด
+const EMAIL_WITH_DOT_DOMAIN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,63}$/;
+
+function isValidPhoneTH(input: string) {
+  return PHONE_MOBILE_TH.test(input) || PHONE_OFFICE_TH.test(input);
+}
+
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE ?? "https://mysalepage.com/api/hilook_api"; //test จริง
+const PROVINCE_API = `${API_BASE}/api-project-hilook.php`;
+
+export default function LoginPageFB() {
+  // form state
+  const [name, setName] = useState("");
+  const [tel, setTel] = useState("");
+  const [province, setProvince] = useState("");
+  const [email, setEmail] = useState("");
+  const [typeObj, setTypeObj] = useState<string>("");
+  const [loading, setLoading] = useState(false);
+
+  const [submitted, setSubmitted] = useState(false);
+
+  // แทน provinceOptions: Array<{value,label}>
+  const [provinceGroups, setProvinceGroups] = useState<
+    Array<{ label?: string; options: Array<{ value: string; label: string }> }>
+  >([]);
+
+  // toast
+  const [toast, setToast] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
+  const showToast = (kind: "success" | "error", text: string) => {
+    setToast({ kind, text });
+    setTimeout(() => setToast(null), kind === "success" ? 1800 : 3000);
+  };
+
+  function showErr(field: keyof typeof errors): boolean {
+    // ข้อความจาก errors ปัจจุบัน
+    const err = errors[field];
+
+    // กำหนดเงื่อนไขรายฟิลด์
+    switch (field) {
+      case "tel":
+        // ถ้ายังไม่ submit: แสดงเฉพาะกรณี "มีค่า" แต่รูปแบบไม่ตรง
+        return submitted ? !!err : tel !== "" && !!err;
+      case "email":
+        return submitted ? !!err : email !== "" && !!err;
+      case "name":
+        // name ไม่มี pattern — อย่าแสดงตอนยังไม่ submit และตอนผู้ใช้ลบจนว่างก็ไม่แสดง
+        return submitted ? !!err : false;
+      case "province":
+      case "typeObj":
+        // select ให้แสดงเฉพาะหลัง submit เท่านั้น
+        return submitted ? !!err : false;
+      default:
+        return !!err;
+    }
+  }
+
+  // basic validate
+  const errors = useMemo(() => {
+    const e: Record<string, string> = {};
+    if (!name.trim()) e.name = "กรุณากรอกชื่อ";
+
+    if (!tel.trim()) e.tel = "กรุณากรอกเบอร์โทร";
+    else if (!isValidPhoneTH(tel))
+      e.tel = "รูปแบบเบอร์โทรไม่ถูกต้อง (มือถือ 10 หลัก / สำนักงาน 9 หลัก)";
+
+    if (!email.trim()) e.email = "กรุณากรอกอีเมล";
+    else if (!EMAIL_WITH_DOT_DOMAIN.test(email.trim()))
+      e.email = "รูปแบบอีเมลไม่ถูกต้อง";
+    if (!province) e.province = "กรุณาเลือกจังหวัด";
+    if (!typeObj) e.typeObj = "กรุณาเลือกวัตถุประสงค์";
+    return e;
+  }, [name, tel, province, email, typeObj]);
+
+  // load provinces (เหมือน fn_province_select เดิม)
+  useEffect(() => {
+    (async () => {
+      try {
+        const body = new URLSearchParams({ cmd: "province_th" });
+        const res = await fetch(PROVINCE_API, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+          },
+          body,
+        });
+        const data: ApiResp<string> = await res.json();
+        if (data?.status && typeof data.data === "string") {
+          const container = document.createElement("div");
+          container.innerHTML = data.data;
+
+          const groups: Array<{
+            label?: string;
+            options: Array<{ value: string; label: string }>;
+          }> = [];
+
+          // เก็บ <option> ที่อยู่ตรง ๆ (เช่น placeholder) แยกไว้เป็น group แรก (label undefined)
+          const directOptions: Array<{ value: string; label: string }> = [];
+          Array.from(container.childNodes).forEach((node) => {
+            if ((node as Element).nodeName === "OPTION") {
+              const o = node as HTMLOptionElement;
+              directOptions.push({
+                value: o.value || o.textContent?.trim() || "",
+                label: o.textContent?.trim() || "",
+              });
+            } else if ((node as Element).nodeName === "OPTGROUP") {
+              const og = node as HTMLOptGroupElement;
+              const opts = Array.from(og.querySelectorAll("option")).map(
+                (o) => ({
+                  value:
+                    (o as HTMLOptionElement).value ||
+                    (o.textContent ?? "").trim(),
+                  label: (o.textContent ?? "").trim(),
+                }),
+              );
+              groups.push({
+                label: og.getAttribute("label") || undefined,
+                options: opts,
+              });
+            }
+          });
+
+          if (directOptions.length) {
+            // ถ้ามี placeholder หรือ option แบบไม่มีกลุ่ม ให้ใส่เป็น group แรก (label undefined)
+            groups.unshift({ options: directOptions });
+          }
+
+          setProvinceGroups(groups);
+        }
+      } catch (err) {
+        // ignore / optional logging
+      }
+    })();
+  }, []);
+
+  return (
+    <div className=" bg-white min-h-screen text-gray-900 flex items-center justify-center">
+      {/* Toast */}
+      {toast && (
+        <div
+          className={`fixed top-4 right-4 z-50 rounded-lg px-4 py-3 shadow-lg
+          ${
+            toast.kind === "success"
+              ? "bg-green-600 text-white"
+              : "bg-red-600 text-white"
+          }`}
+          role="status"
+        >
+          {toast.text}
+        </div>
+      )}
+
+      <section className=" border border-[var(--blue)] px-7 bg-white h-100 ">
+        <h1 className="pt-8 text-[var(--blue)] text-center font-semibold">
+          ลงทะเบียนกับเราวันนี้
+        </h1>
+
+        <form className="flex  flex-col gap-4 py-4">
+          <div className="relative">
+            <input
+              id="name"
+              className={`form-input w-full border px-3 py-[clamp(3px,0.3vw,6px)] outline-none
+      ${
+        showErr("name")
+          ? "border-red-500"
+          : "border-[var(--blue)] focus:ring-blue-500 focus:ring"
+      }`}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="ชื่อ-นามสกุล"
+            />
+            {showErr("name") && (
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-red-500 text-xl select-none">
+                ×
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-col lg:gap-y-[clamp(3px,1vw,16px)]  gap-y-3">
+            <div className="relative">
+              <input
+                id="tel"
+                inputMode="numeric"
+                className={`form-input w-full  border px-3 py-[clamp(3px,0.3vw,6px)] outline-none
+      ${
+        showErr("tel")
+          ? "border-red-500"
+          : "border-[var(--blue)] focus:ring-blue-500 focus:ring"
+      }`}
+                value={tel}
+                onChange={(e) => setTel(e.target.value.replace(/[^\d]/g, ""))}
+                placeholder="เบอร์โทร"
+                maxLength={10}
+              />
+              {showErr("tel") && (
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-red-500 text-xl select-none">
+                  ×
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="relative">
+            <input
+              id="email"
+              type="email"
+              className={`form-input w-full  border px-3 py-[clamp(3px,0.3vw,6px)] outline-none
+                  ${
+                    showErr("email")
+                      ? "border-red-500"
+                      : "border-[var(--blue)] focus:ring-blue-500 focus:ring"
+                  }`}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="อีเมลล์"
+            />
+            {showErr("email") && (
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-red-500 text-xl select-none">
+                ×
+              </span>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className={`w-full inline-flex items-center justify-center bg-[var(--blue)] px-4 xl:py-1 py-0 text-[clamp(20px,2vw,40px)]
+                font-medium text-white hover:bg-[var(--blue-Hv)]  cursor-pointer disabled:cursor-not-allowed disabled:opacity-60`}
+          >
+            {loading ? "กำลังส่ง…" : "ลงทะเบียน"}
+          </button>
+        </form>
+        <button
+          className="btn bg-[#415dae] w-100 text-white text-lg cursor-pointer justify-center mx-auto  flex items-center"
+          onClick={() =>
+            startLogin({
+              clientId: "hilook",
+              returnTo: "/landing",
+            })
+          }
+        >
+          <svg
+            fill="#415dae"
+            height="20px"
+            width="20px"
+            version="1.1"
+            id="Layer_1"
+            xmlns="http://www.w3.org/2000/svg"
+            xmlnsXlink="http://www.w3.org/1999/xlink"
+            viewBox="-337 273 123.5 256"
+            xmlSpace="preserve"
+            className="bg-white py-[3px]  mr-1 rounded-2xl"
+          >
+            <g id="SVGRepo_bgCarrier" strokeWidth="0"></g>
+            <g
+              id="SVGRepo_tracerCarrier"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            ></g>
+            <g id="SVGRepo_iconCarrier">
+              {" "}
+              <path d="M-260.9,327.8c0-10.3,9.2-14,19.5-14c10.3,0,21.3,3.2,21.3,3.2l6.6-39.2c0,0-14-4.8-47.4-4.8c-20.5,0-32.4,7.8-41.1,19.3 c-8.2,10.9-8.5,28.4-8.5,39.7v25.7H-337V396h26.5v133h49.6V396h39.3l2.9-38.3h-42.2V327.8z"></path>{" "}
+            </g>
+          </svg>
+          Login with Facebook
+        </button>
+
+      
+      </section>
+    </div>
+  );
+}

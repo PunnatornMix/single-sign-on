@@ -1,0 +1,131 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum AuthProvider {
+  FACEBOOK
+  GOOGLE
+  LINE
+}
+
+enum UserRole {
+  END_USER
+  APP_OWNER
+  ADMIN
+}
+
+model User {
+  id        BigInt    @id @default(autoincrement())
+  email     String?   @unique @db.VarChar(191)
+  fullName  String?   @map("full_name") @db.VarChar(191)
+  role      UserRole  @default(END_USER)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+
+  identities UserIdentity[]
+  tokens     UserProviderToken[]
+  authCodes  AuthCode[]
+  ownedApps  AuthApp[]           @relation("AuthAppOwner")
+  sessions   Session[]
+
+  @@map("users")
+}
+
+model UserIdentity {
+  id             BigInt       @id @default(autoincrement())
+  userId         BigInt       @map("user_id")
+  provider       AuthProvider
+  providerUserId String       @map("provider_user_id") @db.VarChar(191)
+  providerEmail  String?      @map("provider_email") @db.VarChar(191)
+  displayName    String?      @map("display_name") @db.VarChar(191)
+
+  givenName      String?  @map("given_name") @db.VarChar(191)
+  familyName     String?  @map("family_name") @db.VarChar(191)
+  pictureUrl     String?  @map("picture_url") @db.Text
+  locale         String?  @db.VarChar(50)
+  emailVerified  Boolean? @map("email_verified")
+  profileUrl     String?  @map("profile_url") @db.Text
+  statusMessage  String?  @map("status_message") @db.Text
+  rawProfileJson Json?    @map("raw_profile_json")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@index([userId])
+  @@map("user_identities")
+}
+
+model UserProviderToken {
+  id           BigInt       @id @default(autoincrement())
+  userId       BigInt       @map("user_id")
+  provider     AuthProvider
+  accessToken  String       @map("access_token") @db.Text
+  refreshToken String?      @map("refresh_token") @db.Text
+  expiresAt    DateTime?    @map("expires_at")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+  @@index([userId])
+  @@map("user_provider_tokens")
+}
+
+model AuthApp {
+  id               BigInt    @id @default(autoincrement())
+  ownerUserId      BigInt?   @map("owner_user_id")
+  appKey           String    @unique @map("app_key") @db.VarChar(100)
+  appName          String    @map("app_name") @db.VarChar(191)
+  description      String?   @db.Text
+  callbackUrl      String    @map("callback_url") @db.VarChar(500)
+  allowedProviders Json      @map("allowed_providers")
+  defaultReturnTo  String?   @map("default_return_to") @db.VarChar(255)
+  isActive         Boolean   @default(true) @map("is_active")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime? @updatedAt @map("updated_at")
+
+  owner     User?      @relation("AuthAppOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  authCodes AuthCode[]
+
+  @@index([ownerUserId])
+  @@map("auth_apps")
+}
+
+model AuthCode {
+  id        BigInt    @id @default(autoincrement())
+  codeHash  String    @unique @map("code_hash") @db.Char(64)
+  userId    BigInt    @map("user_id")
+  appKey    String    @map("app_key") @db.VarChar(100)
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  app  AuthApp @relation(fields: [appKey], references: [appKey], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([appKey])
+  @@map("auth_codes")
+}
+
+
+model Session {
+  id        String   @id @db.VarChar(191)
+  userId    BigInt   @map("user_id")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
